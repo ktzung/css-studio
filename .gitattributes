@@ -1,0 +1,3 @@
+# Generated Prettier bundles contain intentional spaces inside template literals.
+web/formatter.js -whitespace
+docs/formatter.js -whitespace

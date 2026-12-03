@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {build} from 'esbuild';
+import {format} from 'prettier';
+const root=path.resolve(import.meta.dirname,'..');
+const output=path.join(root,'docs');
+const config=JSON.parse(fs.readFileSync(path.join(root,'pages.config.json'),'utf8'));
+const backend=new URL(config.assessmentBase);
+if(backend.protocol!=='https:')throw new Error('Assessment service must use HTTPS.');
+await import('./property-catalog.mjs');
+await build({entryPoints:[path.join(root,'src/ide.js')],bundle:true,minify:true,format:'iife',globalName:'CSSIDE',target:'es2020',outfile:path.join(root,'web/ide.js'),legalComments:'eof'});
+await build({entryPoints:[path.join(root,'src/formatter.js')],bundle:true,minify:true,format:'iife',globalName:'CSSFormatter',target:'es2020',outfile:path.join(root,'web/formatter.js'),legalComments:'eof'});
+const scope=vm.createContext({});
+for(const name of ['content','questions-extra','repairs-extra','study-content','property-catalog','property-labs'])vm.runInContext(fs.readFileSync(path.join(root,'web',name+'.js'),'utf8'),scope);
+const sources=vm.runInContext('[...LESSONS,...REPAIRS,...PROPERTY_LABS,...STUDY_PROJECTS,...STUDY_BUILD_CHALLENGES].map(q=>q.html).filter(Boolean)',scope);
+const htmlDisplay={};for(const source of new Set(sources)){const pretty=(await format(source,{parser:'html',tabWidth:2,printWidth:84,htmlWhitespaceSensitivity:'ignore'})).trimEnd();htmlDisplay[source]=pretty;htmlDisplay[source.replace(/></g,'>\n<')]=pretty;}
+fs.writeFileSync(path.join(root,'web/html-display.js'),'window.CSSHTML=Object.freeze('+JSON.stringify(htmlDisplay)+');\n');
+fs.rmSync(output,{recursive:true,force:true});
+fs.mkdirSync(output,{recursive:true});
+const assets=['styles.css','content.js','questions-extra.js','repairs-extra.js','assessment.js','rubric.js','study-content.js','property-catalog.js','property-labs.js','html-display.js','app.js','ide.js','ide.css','formatter.js','workbench.css','study.css','property-index.css','preview.js','property-index.js','study.js','pages-bridge.js','pages.css'];
+for(const name of assets)fs.copyFileSync(path.join(root,'web',name),path.join(output,name));
+let html=fs.readFileSync(path.join(root,'web/index.html'),'utf8');
+html=html.replace('<link rel="stylesheet" href="teacher.css">','<link rel="stylesheet" href="pages.css?v=1">');
+html=html.replace('<script src="cloud.js"></script>','<script src="site-config.js"></script><script src="pages-bridge.js?v=1"></script>');
+html=html.replace('<script src="site-config.js"></script>','').replace('<script src="content.js"></script>','<script src="site-config.js"></script><script src="content.js"></script>');
+html=html.replace('Bài kiểm tra lưu riêng cho giảng viên','Luyện tập 30 câu · Nộp bài qua hệ thống riêng');
+// Project Pages runs below /css-studio/: assets must resolve relative to index.html.
+html=html.replace(/(href|src)="\/(?!\/)([^\"]+)"/g,'$1="$2"');
+fs.writeFileSync(path.join(output,'index.html'),html);
+fs.writeFileSync(path.join(output,'site-config.js'),'window.CSS_STUDIO_HOSTING=Object.freeze('+JSON.stringify({assessmentBase:backend.origin,assessmentMode:'practice'})+');\n');
+fs.writeFileSync(path.join(output,'.nojekyll'),'');
+fs.mkdirSync(path.join(output,'giang-vien'),{recursive:true});
+const teacherURL=new URL('giang-vien',backend.origin+'/').href;
+fs.writeFileSync(path.join(output,'giang-vien/index.html'),'<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url='+teacherURL+'"><title>Khu vực giảng viên</title><a href="'+teacherURL+'">Mở khu vực giảng viên CSS Studio</a></html>');
+for(const name of ['teacher.html','teacher.js','teacher.css','cloud.js'])if(fs.existsSync(path.join(output,name)))throw new Error('Unexpected server-only asset in Pages output: '+name);
+console.log('Built GitHub Pages in docs/ with '+assets.length+' static assets. Assessment service: '+backend.origin);

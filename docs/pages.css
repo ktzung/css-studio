@@ -1,0 +1,8 @@
+.practice-banner{padding:15px 18px;border:1px solid #b4d5c4;border-radius:11px;background:#eaf7ef;color:#24533b;font-size:14px;line-height:1.75;margin:0 0 24px}
+.test-intro .button-row{justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.ladder{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px;font-size:12px;grid-auto-flow:row}
+.ladder li{padding:5px 6px;gap:5px}
+.round-strip{gap:3px}.round-step{min-width:0}
+@media(max-width:760px){.test-intro .button-row{justify-content:flex-start}.practice-banner{font-size:13px}.ladder{gap:3px 12px}}
+
+.ladder li>span:first-child{white-space:nowrap}
